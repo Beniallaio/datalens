@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataLens — AI Data Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #07080d;
+  --s1: #0e0f17;
+  --s2: #14151f;
+  --s3: #1c1d2a;
+  --border: #272836;
+  --border2: #363749;
+  --a1: #5b8af5;
+  --a2: #f5705b;
+  --a3: #5bf5b8;
+  --a4: #f5c45b;
+  --text: #e2e4f0;
+  --muted: #5e607a;
+  --muted2: #888aaa;
+  --agent: #5b8af5;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;display:flex;flex-direction:column;}
+
+/* ── HEADER ── */
+header{
+  flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;
+  border-bottom:1px solid var(--border);
+  background:var(--s1);
+  z-index:10;
+}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:18px;letter-spacing:-.5px;}
+.logo em{color:var(--a1);font-style:normal;}
+.header-right{display:flex;align-items:center;gap:16px;}
+.file-pill{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 12px;background:var(--s3);border:1px solid var(--border2);
+  border-radius:20px;font-size:11px;color:var(--muted2);
+  max-width:260px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.file-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--a3);flex-shrink:0;box-shadow:0 0 6px var(--a3);}
+#new-file-btn{
+  padding:5px 14px;background:transparent;border:1px solid var(--border2);
+  color:var(--muted2);border-radius:6px;font-family:'DM Mono',monospace;font-size:11px;
+  cursor:pointer;transition:.2s;
+}
+#new-file-btn:hover{border-color:var(--a2);color:var(--a2);}
+
+/* ── LAYOUT ── */
+.app-body{flex:1;display:flex;overflow:hidden;}
+
+/* ── LEFT PANEL: DATA VIEW ── */
+.data-panel{
+  flex:1;overflow-y:auto;padding:28px;
+  border-right:1px solid var(--border);
+  min-width:0;
+}
+
+/* ── RIGHT PANEL: AGENT ── */
+.agent-panel{
+  width:380px;flex-shrink:0;
+  display:flex;flex-direction:column;
+  background:var(--s1);
+}
+.agent-header{
+  padding:16px 20px 14px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+}
+.agent-icon{
+  width:32px;height:32px;border-radius:50%;
+  background:linear-gradient(135deg,var(--a1),#7b5bf5);
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;flex-shrink:0;
+}
+.agent-name{font-family:'Syne',sans-serif;font-weight:700;font-size:13px;}
+.agent-status{font-size:10px;color:var(--a3);letter-spacing:.05em;}
+.agent-messages{
+  flex:1;overflow-y:auto;padding:16px;
+  display:flex;flex-direction:column;gap:12px;
+}
+.msg{display:flex;flex-direction:column;gap:4px;animation:msgIn .2s ease;}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.msg-role{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+.msg-bubble{
+  padding:12px 14px;border-radius:10px;
+  font-size:12px;line-height:1.7;
+  max-width:100%;word-break:break-word;
+}
+.msg.user .msg-role{text-align:right;}
+.msg.user .msg-bubble{
+  background:var(--s3);border:1px solid var(--border2);
+  border-bottom-right-radius:3px;
+  align-self:flex-end;
+  color:var(--text);
+}
+.msg.agent .msg-bubble{
+  background:rgba(91,138,245,.08);
+  border:1px solid rgba(91,138,245,.2);
+  border-bottom-left-radius:3px;
+  color:var(--text);
+}
+.msg.agent .msg-bubble b{color:var(--a1);}
+.msg.agent .msg-bubble code{
+  background:var(--s3);padding:1px 5px;border-radius:3px;
+  font-size:11px;color:var(--a3);
+}
+.typing-indicator{display:flex;gap:4px;padding:4px 2px;}
+.typing-indicator span{
+  width:5px;height:5px;border-radius:50%;background:var(--a1);
+  animation:bounce .9s infinite;
+}
+.typing-indicator span:nth-child(2){animation-delay:.15s;}
+.typing-indicator span:nth-child(3){animation-delay:.3s;}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
+
+/* suggestions */
+.quick-actions{
+  padding:12px 16px;
+  border-top:1px solid var(--border);
+  display:flex;flex-wrap:wrap;gap:6px;
+}
+.qa-btn{
+  padding:5px 11px;border-radius:14px;
+  background:transparent;border:1px solid var(--border2);
+  color:var(--muted2);font-family:'DM Mono',monospace;font-size:10px;
+  cursor:pointer;transition:.2s;white-space:nowrap;
+}
+.qa-btn:hover{border-color:var(--a1);color:var(--a1);background:rgba(91,138,245,.06);}
+
+.agent-input-row{
+  padding:12px 16px;border-top:1px solid var(--border);
+  display:flex;gap:8px;
+}
+#agent-input{
+  flex:1;background:var(--s2);border:1px solid var(--border2);
+  color:var(--text);padding:9px 13px;border-radius:8px;
+  font-family:'DM Mono',monospace;font-size:12px;
+  outline:none;resize:none;max-height:100px;
+  transition:border-color .2s;
+}
+#agent-input:focus{border-color:var(--a1);}
+#send-btn{
+  width:36px;height:36px;border-radius:8px;
+  background:var(--a1);border:none;color:white;
+  font-size:15px;cursor:pointer;transition:.2s;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+}
+#send-btn:hover{background:#7ba5f7;transform:translateY(-1px);}
+#send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+
+/* ── UPLOAD ── */
+#upload-screen{
+  position:fixed;inset:0;z-index:100;
+  background:var(--bg);
+  display:flex;align-items:center;justify-content:center;
+}
+.upload-card{
+  width:min(520px,90vw);
+  border:1.5px dashed var(--border2);border-radius:20px;
+  padding:60px 40px;text-align:center;
+  background:var(--s1);
+  transition:.3s;cursor:pointer;
+}
+.upload-card:hover,.upload-card.drag{
+  border-color:var(--a1);
+  background:rgba(91,138,245,.04);
+  box-shadow:0 20px 60px rgba(91,138,245,.1);
+  transform:translateY(-3px);
+}
+.upload-emoji{font-size:52px;margin-bottom:20px;display:block;}
+.upload-h{font-family:'Syne',sans-serif;font-weight:800;font-size:26px;margin-bottom:8px;}
+.upload-sub{font-size:12px;color:var(--muted2);margin-bottom:28px;line-height:1.6;}
+.upload-cta{
+  padding:11px 32px;background:var(--a1);color:white;
+  border:none;border-radius:9px;font-family:'Syne',sans-serif;
+  font-weight:700;font-size:13px;cursor:pointer;transition:.2s;
+}
+.upload-cta:hover{background:#7ba5f7;box-shadow:0 8px 24px rgba(91,138,245,.3);}
+.fmt-row{display:flex;gap:8px;justify-content:center;margin-top:20px;flex-wrap:wrap;}
+.fmt{padding:3px 10px;border-radius:4px;font-size:10px;letter-spacing:.08em;border:1px solid;}
+.fmt-csv{color:var(--a3);border-color:rgba(91,245,184,.3);background:rgba(91,245,184,.06);}
+.fmt-xl{color:var(--a4);border-color:rgba(245,196,91,.3);background:rgba(245,196,91,.06);}
+.fmt-xls{color:var(--a2);border-color:rgba(245,112,91,.3);background:rgba(245,112,91,.06);}
+#file-input-el{display:none;}
+
+/* ── LOADING ── */
+#load-screen{
+  position:fixed;inset:0;z-index:99;
+  background:var(--bg);display:none;
+  align-items:center;justify-content:center;flex-direction:column;gap:16px;
+}
+.load-ring{
+  width:44px;height:44px;border-radius:50%;
+  border:2px solid var(--border2);border-top-color:var(--a1);
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-txt{font-size:12px;color:var(--muted2);}
+
+/* ── DATA PANEL CONTENT ── */
+.section-lbl{
+  font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:14px;
+  display:flex;align-items:center;gap:10px;
+}
+.section-lbl::after{content:'';flex:1;height:1px;background:var(--border);}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:28px;}
+.kpi{
+  background:var(--s1);border:1px solid var(--border);
+  border-radius:10px;padding:16px;
+  transition:.2s;position:relative;overflow:hidden;
+}
+.kpi::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--a1),var(--a2));
+  opacity:0;transition:opacity .2s;
+}
+.kpi:hover::before{opacity:1;}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,0,0,.3);}
+.kpi-lbl{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+.kpi-val{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;}
+.kpi-sub{font-size:9px;color:var(--muted);margin-top:3px;}
+
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:28px;}
+@media(max-width:800px){.two-col{grid-template-columns:1fr;}}
+
+.panel{background:var(--s1);border:1px solid var(--border);border-radius:11px;padding:20px;}
+.panel-t{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;margin-bottom:14px;}
+
+.col-list{display:flex;flex-direction:column;gap:7px;max-height:260px;overflow-y:auto;}
+.col-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 11px;background:var(--s2);border-radius:7px;
+  border:1px solid transparent;transition:.15s;
+}
+.col-row:hover{border-color:var(--border2);}
+.col-n{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;}
+.type-badge{font-size:9px;padding:2px 7px;border-radius:3px;letter-spacing:.05em;flex-shrink:0;}
+.t-num{background:rgba(91,138,245,.15);color:var(--a1);}
+.t-cat{background:rgba(245,112,91,.15);color:var(--a2);}
+.t-date{background:rgba(91,245,184,.15);color:var(--a3);}
+.t-bool{background:rgba(245,196,91,.15);color:var(--a4);}
+
+/* missing bar */
+.miss-row{flex-direction:column;align-items:flex-start;gap:5px;}
+.miss-top{display:flex;justify-content:space-between;width:100%;font-size:11px;}
+.miss-track{height:3px;background:var(--border);border-radius:2px;width:100%;overflow:hidden;}
+.miss-fill{height:100%;background:linear-gradient(90deg,var(--a1),var(--a2));border-radius:2px;}
+.miss-pct{font-size:9px;color:var(--muted);}
+
+/* numeric stats */
+.num-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:28px;}
+.num-card{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:14px;}
+.num-col{font-size:9px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.num-r{display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px solid rgba(39,40,54,.8);}
+.num-r:last-child{border-bottom:none;}
+.num-k{color:var(--muted);}
+.num-v{color:var(--text);font-weight:500;}
+
+/* charts */
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:20px;margin-bottom:28px;}
+@media(max-width:600px){.charts-grid{grid-template-columns:1fr;}}
+.chart-card{background:var(--s1);border:1px solid var(--border);border-radius:11px;padding:20px;}
+.chart-card-t{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;margin-bottom:2px;}
+.chart-card-s{font-size:10px;color:var(--muted);margin-bottom:14px;}
+.chart-wrap{position:relative;height:240px;}
+
+/* table */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:11px;margin-bottom:28px;}
+table{width:100%;border-collapse:collapse;font-size:11px;}
+thead tr{background:var(--s2);}
+th{
+  padding:9px 13px;text-align:left;font-size:9px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+  border-bottom:1px solid var(--border);white-space:nowrap;
+  position:sticky;top:0;background:var(--s2);
+}
+td{
+  padding:8px 13px;border-bottom:1px solid rgba(39,40,54,.5);
+  color:var(--text);max-width:180px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+tr:hover td{background:rgba(91,138,245,.04);}
+tr:last-child td{border-bottom:none;}
+
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+</style>
+</head>
+<body>
+
+<!-- UPLOAD SCREEN -->
+<div id="upload-screen">
+  <div class="upload-card" id="drop-zone" onclick="document.getElementById('file-input-el').click()">
+    <span class="upload-emoji">🗂</span>
+    <div class="upload-h">Drop your data file</div>
+    <div class="upload-sub">Upload CSV, Excel, or ODS and your AI analyst<br>will instantly break down the data for you.</div>
+    <button class="upload-cta" onclick="event.stopPropagation();document.getElementById('file-input-el').click()">Choose File</button>
+    <div class="fmt-row">
+      <span class="fmt fmt-csv">CSV</span>
+      <span class="fmt fmt-xl">XLSX</span>
+      <span class="fmt fmt-xls">XLS</span>
+      <span class="fmt fmt-xl">ODS</span>
+    </div>
+  </div>
+  <input type="file" id="file-input-el" accept=".csv,.xlsx,.xls,.ods" onchange="handleFile(this.files[0])">
+</div>
+
+<!-- LOADING -->
+<div id="load-screen" style="display:none;position:fixed;inset:0;z-index:99;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
+  <div class="load-ring"></div>
+  <div class="load-txt" id="load-txt">Parsing your data…</div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">Data<em>Lens</em> <span style="font-size:11px;font-family:'DM Mono';font-weight:300;color:var(--muted);margin-left:8px;">AI Data Intelligence</span></div>
+  <div class="header-right">
+    <div class="file-pill" id="file-pill" style="display:none">
+      <span class="dot"></span>
+      <span id="file-pill-name">—</span>
+    </div>
+    <button id="new-file-btn" style="display:none" onclick="resetAll()">↺ New File</button>
+  </div>
+</header>
+
+<!-- APP BODY -->
+<div class="app-body">
+
+  <!-- LEFT: DATA PANEL -->
+  <div class="data-panel" id="data-panel">
+    <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px;flex-direction:column;gap:12px;">
+      <span style="font-size:36px;opacity:.3;">📊</span>
+      <span>Upload a file to begin</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: AGENT PANEL -->
+  <div class="agent-panel">
+    <div class="agent-header">
+      <div class="agent-icon">🤖</div>
+      <div>
+        <div class="agent-name">DataLens AI Agent</div>
+        <div class="agent-status" id="agent-status">● Ready</div>
+      </div>
+    </div>
+
+    <div class="agent-messages" id="agent-messages">
+      <div class="msg agent">
+        <div class="msg-role">Agent</div>
+        <div class="msg-bubble">
+          👋 Hello! I'm your <b>DataLens AI Agent</b>.<br><br>
+          Upload a data file and I'll automatically analyse it. You can then ask me anything — summaries, trends, comparisons, chart suggestions, anomalies, and more.
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-actions" id="quick-actions" style="display:none">
+      <button class="qa-btn" onclick="askAgent('Summarise this dataset')">📝 Summarise</button>
+      <button class="qa-btn" onclick="askAgent('What are the key trends?')">📈 Key Trends</button>
+      <button class="qa-btn" onclick="askAgent('Any anomalies or outliers?')">🔍 Anomalies</button>
+      <button class="qa-btn" onclick="askAgent('What charts should I use?')">📊 Chart Ideas</button>
+      <button class="qa-btn" onclick="askAgent('Which columns are most correlated?')">🔗 Correlations</button>
+      <button class="qa-btn" onclick="askAgent('What insights can you find?')">✦ Deep Insights</button>
+    </div>
+
+    <div class="agent-input-row">
+      <textarea id="agent-input" rows="1" placeholder="Ask anything about your data…" onkeydown="handleKey(event)" oninput="autoResize(this)" disabled></textarea>
+      <button id="send-btn" onclick="sendMessage()" disabled>➤</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── STATE ──
+let parsedData = [], parsedHeaders = [], colTypes = {};
+let chatHistory = [];
+let chartIdx = 0;
+let chartInstances = {};
+let currentFileName = '';
+
+// ── FILE HANDLING ──
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+function handleFile(file) {
+  if (!file) return;
+  currentFileName = file.name;
+  showLoading('Parsing ' + file.name + '…');
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'csv') {
+    Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => processData(r.data, r.meta.fields) });
+  } else {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      processData(json, json.length ? Object.keys(json[0]) : []);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+}
+
+function processData(data, headers) {
+  parsedData = data; parsedHeaders = headers;
+  detectTypes();
+  setTimeout(() => {
+    hideLoading();
+    document.getElementById('upload-screen').style.display = 'none';
+    document.getElementById('file-pill').style.display = 'flex';
+    document.getElementById('file-pill-name').textContent = currentFileName;
+    document.getElementById('new-file-btn').style.display = 'inline-block';
+    document.getElementById('agent-input').disabled = false;
+    document.getElementById('send-btn').disabled = false;
+    document.getElementById('quick-actions').style.display = 'flex';
+    buildDataPanel();
+    // Auto-greet with file summary
+    const ctx = buildContext();
+    agentAutoGreet(ctx);
+  }, 500);
+}
+
+// ── TYPE DETECTION ──
+function detectTypes() {
+  colTypes = {};
+  parsedHeaders.forEach(h => {
+    let num=0,date=0,bool=0,tot=0;
+    parsedData.forEach(r => {
+      const v = r[h]; if (v===''||v==null) return; tot++;
+      if (!isNaN(Number(v))&&v!=='') num++;
+      if (/^\d{4}[-\/]\d{2}/.test(String(v))) date++;
+      if (['true','false','yes','no','1','0'].includes(String(v).toLowerCase())) bool++;
+    });
+    if (!tot) { colTypes[h]='categorical'; return; }
+    if (date/tot>.6) colTypes[h]='date';
+    else if (bool/tot>.7) colTypes[h]='bool';
+    else if (num/tot>.7) colTypes[h]='numeric';
+    else colTypes[h]='categorical';
+  });
+}
+const numCols = () => parsedHeaders.filter(h => colTypes[h]==='numeric');
+const catCols = () => parsedHeaders.filter(h => colTypes[h]==='categorical');
+
+// ── DATA PANEL ──
+function buildDataPanel() {
+  const panel = document.getElementById('data-panel');
+  panel.innerHTML = '';
+
+  // KPIs
+  const nc = numCols(), cc = catCols();
+  let kpiHtml = `<div class="section-lbl">Overview</div><div class="kpi-grid">`;
+  const missing = countMissing();
+  const complete = ((1 - missing/(parsedData.length*parsedHeaders.length||1))*100).toFixed(1);
+  const kpis = [
+    {l:'Total Rows', v:fmt(parsedData.length), s:'records'},
+    {l:'Columns', v:parsedHeaders.length, s:'fields'},
+    {l:'Numeric', v:nc.length, s:'quantitative'},
+    {l:'Categorical', v:cc.length, s:'qualitative'},
+    {l:'Missing Cells', v:fmt(missing), s:'null/empty'},
+    {l:'Completeness', v:complete+'%', s:'fill rate'},
+  ];
+  if (nc.length) {
+    const vals = parsedData.map(r=>Number(r[nc[0]])).filter(v=>!isNaN(v));
+    if (vals.length) kpis.push({l:'Avg '+trunc(nc[0],10), v:fmt(avg(vals)), s:'mean'});
+  }
+  kpis.forEach(k => kpiHtml+=`<div class="kpi"><div class="kpi-lbl">${k.l}</div><div class="kpi-val">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`);
+  kpiHtml += '</div>';
+  panel.innerHTML += kpiHtml;
+
+  // Schema + Missing
+  let schemaHtml = `<div class="two-col"><div class="panel"><div class="panel-t">🗂 Column Schema</div><div class="col-list">`;
+  parsedHeaders.forEach(h => {
+    const t=colTypes[h]; const cls={numeric:'t-num',categorical:'t-cat',date:'t-date',bool:'t-bool'}[t]||'t-cat';
+    schemaHtml+=`<div class="col-row"><span class="col-n">${h}</span><span class="type-badge ${cls}">${t}</span></div>`;
+  });
+  schemaHtml+=`</div></div><div class="panel"><div class="panel-t">🕳 Missing Values</div><div class="col-list">`;
+  parsedHeaders.forEach(h => {
+    const m = parsedData.filter(r=>r[h]===''||r[h]==null).length;
+    const pct = ((m/parsedData.length)*100).toFixed(1);
+    schemaHtml+=`<div class="col-row miss-row">
+      <div class="miss-top"><span class="col-n">${h}</span><span style="font-size:10px;color:var(--muted)">${m}</span></div>
+      <div class="miss-track"><div class="miss-fill" style="width:${pct}%"></div></div>
+      <div class="miss-pct">${pct}% missing</div>
+    </div>`;
+  });
+  schemaHtml+=`</div></div></div>`;
+  panel.innerHTML += schemaHtml;
+
+  // Numeric stats
+  if (nc.length) {
+    let ns = `<div class="section-lbl">Numeric Statistics</div><div class="num-grid">`;
+    nc.slice(0,12).forEach(h => {
+      const vals = parsedData.map(r=>Number(r[h])).filter(v=>!isNaN(v)).sort((a,b)=>a-b);
+      if (!vals.length) return;
+      ns+=`<div class="num-card"><div class="num-col">${h}</div>
+        <div class="num-r"><span class="num-k">min</span><span class="num-v">${fmt(Math.min(...vals))}</span></div>
+        <div class="num-r"><span class="num-k">max</span><span class="num-v">${fmt(Math.max(...vals))}</span></div>
+        <div class="num-r"><span class="num-k">mean</span><span class="num-v">${fmt(avg(vals))}</span></div>
+        <div class="num-r"><span class="num-k">median</span><span class="num-v">${fmt(vals[Math.floor(vals.length*.5)])}</span></div>
+        <div class="num-r"><span class="num-k">std dev</span><span class="num-v">${fmt(stddev(vals))}</span></div>
+      </div>`;
+    });
+    ns+=`</div>`;
+    panel.innerHTML+=ns;
+  }
+
+  // Auto charts
+  panel.innerHTML+=`<div class="section-lbl" id="charts-lbl">Charts</div><div class="charts-grid" id="charts-grid"></div>`;
+  renderAutoCharts();
+
+  // Preview table
+  let tbl=`<div class="section-lbl">Data Preview — first 20 rows</div><div class="tbl-wrap"><table><thead><tr>`;
+  parsedHeaders.forEach(h => tbl+=`<th>${h}</th>`);
+  tbl+=`</tr></thead><tbody>`;
+  parsedData.slice(0,20).forEach(row => {
+    tbl+=`<tr>`; parsedHeaders.forEach(h=>tbl+=`<td title="${row[h]}">${row[h]}</td>`); tbl+=`</tr>`;
+  });
+  tbl+=`</tbody></table></div>`;
+  panel.innerHTML+=tbl;
+}
+
+function renderAutoCharts() {
+  const nc=numCols(), cc=catCols();
+  const grid=document.getElementById('charts-grid');
+  if (!grid) return;
+  grid.innerHTML='';
+  const charts=[];
+  if (cc.length&&nc.length) charts.push({type:'bar',title:'Bar — '+cc[0]+' vs '+nc[0],sub:'Average '+nc[0]+' per category',x:cc[0],y:nc[0]});
+  if (nc.length>=2) charts.push({type:'scatter',title:'Scatter — '+nc[0]+' vs '+nc[1],sub:'Correlation view',x:nc[0],y:nc[1]});
+  if (cc.length) charts.push({type:'pie',title:'Pie — '+cc[0]+' distribution',sub:'Share of each category',x:cc[0],y:null});
+  if (nc.length) charts.push({type:'histogram',title:'Histogram — '+nc[0],sub:'Value distribution',x:nc[0],y:null});
+  charts.forEach(c => addChartCard(grid, c));
+}
+
+function addChartCard(container, cfg, title, sub) {
+  const id = 'chrt-' + (chartIdx++);
+  const t = title||cfg.title||'Chart';
+  const s = sub||cfg.sub||'';
+  const div=document.createElement('div');
+  div.className='chart-card';
+  div.innerHTML=`<div class="chart-card-t">${t}</div><div class="chart-card-s">${s}</div><div class="chart-wrap"><canvas id="${id}"></canvas></div>`;
+  container.appendChild(div);
+  setTimeout(()=>drawChart(id,cfg),50);
+}
+
+const PALETTE=['#5b8af5','#f5705b','#5bf5b8','#f5c45b','#b05bf5','#5bf5e8','#f55b9a','#aaf55b'];
+function drawChart(canvasId, cfg) {
+  const el=document.getElementById(canvasId); if(!el) return;
+  Chart.defaults.color='#5e607a'; Chart.defaults.borderColor='#272836';
+  const ctx=el.getContext('2d');
+  let config;
+  if (cfg.type==='bar') {
+    const cats=[...new Set(parsedData.map(r=>r[cfg.x]))].slice(0,15);
+    const vals=cats.map(c=>{const rows=parsedData.filter(r=>r[cfg.x]===c);return avg(rows.map(r=>Number(r[cfg.y])).filter(v=>!isNaN(v)));});
+    config={type:'bar',data:{labels:cats,datasets:[{label:cfg.y,data:vals,backgroundColor:PALETTE[0]+'bb',borderColor:PALETTE[0],borderWidth:1,borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxRotation:40,font:{size:9}}}}}};
+  } else if (cfg.type==='scatter') {
+    const pts=parsedData.slice(0,300).map(r=>({x:Number(r[cfg.x]),y:Number(r[cfg.y])})).filter(p=>!isNaN(p.x)&&!isNaN(p.y));
+    config={type:'scatter',data:{datasets:[{label:cfg.x+' vs '+cfg.y,data:pts,backgroundColor:PALETTE[1]+'99',pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}};
+  } else if (cfg.type==='pie') {
+    const counts={};
+    parsedData.forEach(r=>{const v=r[cfg.x];counts[v]=(counts[v]||0)+1;});
+    const entries=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    config={type:'pie',data:{labels:entries.map(e=>e[0]),datasets:[{data:entries.map(e=>e[1]),backgroundColor:PALETTE.map(c=>c+'cc')}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:10,font:{size:10}}}}}};
+  } else if (cfg.type==='histogram') {
+    const vals=parsedData.map(r=>Number(r[cfg.x])).filter(v=>!isNaN(v));
+    const mn=Math.min(...vals),mx=Math.max(...vals),bins=12,step=(mx-mn)/bins;
+    const counts=Array(bins).fill(0);
+    vals.forEach(v=>{const b=Math.min(Math.floor((v-mn)/step),bins-1);counts[b]++;});
+    config={type:'bar',data:{labels:counts.map((_,i)=>fmt(mn+i*step)),datasets:[{data:counts,backgroundColor:PALETTE[2]+'99',borderColor:PALETTE[2],borderWidth:1,borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxRotation:40,font:{size:9}}}}}};
+  } else if (cfg.type==='line') {
+    const vals=parsedData.slice(0,100).map(r=>Number(r[cfg.y])).filter(v=>!isNaN(v));
+    config={type:'line',data:{labels:vals.map((_,i)=>i+1),datasets:[{label:cfg.y,data:vals,borderColor:PALETTE[0],backgroundColor:PALETTE[0]+'18',tension:.35,fill:true,pointRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}};
+  } else if (cfg.type==='doughnut') {
+    const counts={};
+    parsedData.forEach(r=>{const v=r[cfg.x];counts[v]=(counts[v]||0)+1;});
+    const entries=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    config={type:'doughnut',data:{labels:entries.map(e=>e[0]),datasets:[{data:entries.map(e=>e[1]),backgroundColor:PALETTE.map(c=>c+'cc'),borderColor:'#07080d',borderWidth:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:10,font:{size:10}}}}}};
+  }
+  if (config) chartInstances[canvasId]=new Chart(ctx,config);
+}
+
+// ── CONTEXT BUILDER ──
+function buildContext() {
+  const nc=numCols(), cc=catCols();
+  let c=`Dataset: "${currentFileName}" — ${parsedHeaders.length} columns, ${parsedData.length} rows.\n`;
+  c+=`Numeric columns: ${nc.join(', ')||'none'}.\n`;
+  c+=`Categorical columns: ${cc.join(', ')||'none'}.\n`;
+  c+=`Missing cells: ${countMissing()} total.\n`;
+  nc.slice(0,6).forEach(h=>{
+    const vals=parsedData.map(r=>Number(r[h])).filter(v=>!isNaN(v));
+    if (vals.length) c+=`${h}: min=${fmt(Math.min(...vals))}, max=${fmt(Math.max(...vals))}, mean=${fmt(avg(vals))}, stddev=${fmt(stddev(vals))}.\n`;
+  });
+  cc.slice(0,5).forEach(h=>{
+    const counts={};
+    parsedData.forEach(r=>{counts[r[h]]=(counts[r[h]]||0)+1;});
+    const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(e=>`${e[0]}(${e[1]})`).join(', ');
+    c+=`${h}: top values — ${top}. Unique: ${Object.keys(counts).length}.\n`;
+  });
+  return c;
+}
+
+// ── AGENT ──
+const SYSTEM = `You are DataLens AI, an expert data analyst embedded in a data exploration tool.
+You have been given a dataset profile. When the user asks questions, give clear, insightful answers.
+Format responses cleanly — use **bold** for key terms, bullet points sparingly, and code ticks for column names.
+When suggesting charts, use this exact JSON format on a new line so the UI can render them:
+CHART:{"type":"bar","title":"Title","sub":"subtitle","x":"colName","y":"colName"}
+Supported types: bar, scatter, pie, histogram, line, doughnut.
+Keep responses concise but insightful. Be direct and data-driven.`;
+
+async function agentAutoGreet(ctx) {
+  setAgentStatus('● Analysing…');
+  const typingId = addTyping();
+  chatHistory = [];
+  try {
+    const resp = await callClaude([
+      { role:'user', content:'Dataset context:\n' + ctx },
+      { role:'assistant', content:'I have reviewed the dataset and am ready to help.' },
+      { role:'user', content:'Give me a brief 2-3 sentence welcome summary of this dataset and 2-3 quick observations. Be friendly and concise.' }
+    ]);
+    removeMsg(typingId);
+    addAgentMsg(resp);
+    chatHistory.push({role:'user', content:'Summarise the dataset briefly.'});
+    chatHistory.push({role:'assistant', content: resp});
+  } catch(e) {
+    removeMsg(typingId);
+    if (!e.message.includes('No API key')) {
+      addAgentMsg('File loaded! Ask me anything about your data — summaries, trends, anomalies, chart suggestions, and more.');
+    }
+  }
+  setAgentStatus('● Ready');
+}
+
+function sendMessage() {
+  const input = document.getElementById('agent-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value=''; input.style.height='auto';
+  askAgent(text);
+}
+
+async function askAgent(text) {
+  addUserMsg(text);
+  document.getElementById('send-btn').disabled=true;
+  setAgentStatus('● Thinking…');
+  const typingId=addTyping();
+
+  // Build clean alternating messages array
+  const base = [
+    {role:'user', content:'Dataset context:\n' + buildContext()},
+    {role:'assistant', content:'I have reviewed the dataset and am ready to answer questions.'}
+  ];
+
+  // Keep last 8 history items, ensure strict alternating user/assistant
+  const recent = chatHistory.slice(-8);
+  const allMessages = [...base, ...recent, {role:'user', content: text}];
+
+  // Dedupe: ensure no two consecutive same roles
+  const cleaned = [];
+  for (const m of allMessages) {
+    if (cleaned.length && cleaned[cleaned.length-1].role === m.role) {
+      cleaned[cleaned.length-1].content += '\n' + m.content;
+    } else {
+      cleaned.push({role: m.role, content: String(m.content)});
+    }
+  }
+
+  try {
+    const resp = await callClaude(cleaned);
+    removeMsg(typingId);
+    chatHistory.push({role:'user', content: text});
+    chatHistory.push({role:'assistant', content: resp});
+    renderAgentResponse(resp);
+  } catch(e) {
+    removeMsg(typingId);
+    if (!e.message.includes('No API key')) {
+      addAgentMsg('Error: ' + e.message);
+    }
+  }
+  document.getElementById('send-btn').disabled=false;
+  setAgentStatus('● Ready');
+}
+
+function renderAgentResponse(text) {
+  // Extract CHART directives
+  const chartRegex = /CHART:(\{[^\n]+\})/g;
+  let match;
+  const charts=[];
+  while ((match=chartRegex.exec(text))!==null) {
+    try { charts.push(JSON.parse(match[1])); } catch(e){}
+  }
+  const cleanText=text.replace(chartRegex,'').trim();
+  addAgentMsg(cleanText);
+
+  // Render suggested charts in data panel
+  if (charts.length) {
+    const grid=document.getElementById('charts-grid');
+    if (grid) {
+      charts.forEach(c => addChartCard(grid, c, '🤖 '+c.title, c.sub));
+      // Scroll data panel to charts
+      document.getElementById('data-panel').querySelector('#charts-grid').scrollIntoView({behavior:'smooth',block:'start'});
+    }
+    addAgentMsg('📊 I\'ve rendered '+charts.length+' chart'+(charts.length>1?'s':'')+' in the data panel on the left.');
+  }
+}
+
+async function callClaude(messages) {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, system: SYSTEM })
+  });
+  if (!res.ok) {
+    let errMsg = 'API error ' + res.status;
+    try { const e = await res.json(); errMsg += ': ' + (e.error || JSON.stringify(e)); } catch(_){}
+    throw new Error(errMsg);
+  }
+  const data = await res.json();
+  return data.text || '';
+}
+
+// ── MESSAGE HELPERS ──
+let msgCounter=0;
+function addUserMsg(text) {
+  const id='msg-'+(msgCounter++);
+  const el=document.createElement('div');
+  el.className='msg user'; el.id=id;
+  el.innerHTML=`<div class="msg-role">You</div><div class="msg-bubble">${escHtml(text)}</div>`;
+  document.getElementById('agent-messages').appendChild(el);
+  scrollMessages();
+  return id;
+}
+function addAgentMsg(text) {
+  const id='msg-'+(msgCounter++);
+  const el=document.createElement('div');
+  el.className='msg agent'; el.id=id;
+  const formatted=text
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+    .replace(/`(.+?)`/g,'<code>$1</code>')
+    .replace(/\n/g,'<br>');
+  el.innerHTML=`<div class="msg-role">Agent</div><div class="msg-bubble">${formatted}</div>`;
+  document.getElementById('agent-messages').appendChild(el);
+  scrollMessages();
+  return id;
+}
+function addTyping() {
+  const id='msg-'+(msgCounter++);
+  const el=document.createElement('div');
+  el.className='msg agent'; el.id=id;
+  el.innerHTML=`<div class="msg-role">Agent</div><div class="msg-bubble"><div class="typing-indicator"><span></span><span></span><span></span></div></div>`;
+  document.getElementById('agent-messages').appendChild(el);
+  scrollMessages();
+  return id;
+}
+function removeMsg(id) { const el=document.getElementById(id); if(el) el.remove(); }
+function scrollMessages() { const el=document.getElementById('agent-messages'); el.scrollTop=el.scrollHeight; }
+function setAgentStatus(s) { document.getElementById('agent-status').textContent=s; }
+function escHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── UI ──
+function handleKey(e) { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();} }
+function autoResize(el) { el.style.height='auto'; el.style.height=el.scrollHeight+'px'; }
+function showLoading(msg) {
+  const s=document.getElementById('load-screen');
+  document.getElementById('load-txt').textContent=msg||'Loading…';
+  s.style.display='flex';
+}
+function hideLoading() { document.getElementById('load-screen').style.display='none'; }
+
+function resetAll() {
+  parsedData=[]; parsedHeaders=[]; colTypes={}; chatHistory={}; chartInstances={};
+  document.getElementById('upload-screen').style.display='flex';
+  document.getElementById('file-pill').style.display='none';
+  document.getElementById('new-file-btn').style.display='none';
+  document.getElementById('agent-input').disabled=true;
+  document.getElementById('send-btn').disabled=true;
+  document.getElementById('quick-actions').style.display='none';
+  document.getElementById('data-panel').innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px;flex-direction:column;gap:12px;"><span style="font-size:36px;opacity:.3">📊</span><span>Upload a file to begin</span></div>';
+  document.getElementById('agent-messages').innerHTML=`<div class="msg agent"><div class="msg-role">Agent</div><div class="msg-bubble">👋 Hello! I'm your <b>DataLens AI Agent</b>.<br><br>Upload a data file and I'll automatically analyse it. You can then ask me anything.</div></div>`;
+  document.getElementById('file-input-el').value='';
+  chartIdx=0;
+}
+
+// ── MATH HELPERS ──
+function countMissing(){let m=0;parsedData.forEach(r=>parsedHeaders.forEach(h=>{if(r[h]===''||r[h]==null)m++;}));return m;}
+function avg(arr){return arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:0;}
+function stddev(arr){const m=avg(arr);return Math.sqrt(avg(arr.map(v=>(v-m)**2)));}
+function fmt(n){if(isNaN(n))return'—';if(Math.abs(n)>=1e6)return(n/1e6).toFixed(2)+'M';if(Math.abs(n)>=1e3)return(n/1e3).toFixed(1)+'K';return Number(n.toFixed(2)).toLocaleString();}
+function trunc(s,n){return s.length>n?s.slice(0,n)+'…':s;}
+</script>
+
+</body>
+</html>

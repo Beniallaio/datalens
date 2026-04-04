@@ -1,0 +1,9 @@
+{
+  "name": "datalens",
+  "version": "1.0.0",
+  "description": "DataLens — AI-powered data intelligence tool",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}
